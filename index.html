@@ -22,6 +22,7 @@
     video { width: 100%; border-radius: 10px; background: #000; display: block; }
     .aim { position: absolute; left: 8%; right: 8%; top: 35%; height: 30%; border: 2px solid #22c55e; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.25); }
     .status { font-size: 13px; color: #334155; min-height: 18px; }
+    .warn { color: #b45309; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -42,7 +43,7 @@
 
     <form id="addForm" class="card" style="display:flex;flex-direction:column;gap:8px;">
       <div class="row">
-        <input id="barcode" type="text" inputmode="numeric" placeholder="Barcode (z. B. 2000235)" required />
+        <input id="barcode" type="text" inputmode="numeric" pattern="\d{7}" maxlength="7" placeholder="Barcode (7 Ziffern)" required />
         <input id="price" type="text" inputmode="decimal" placeholder="Preis (z. B. 1,99)" required />
       </div>
       <button class="btn-blue" type="submit">Artikel hinzufügen</button>
@@ -63,7 +64,8 @@
     const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzUiXv_QbJO9kmGF86KFL2OAm3CiDCLrIceuN3KgCYQseyypjjRYKMx3uUZ7LH67W7F/exec";
     const STORAGE_KEY = "quickscan_items_v1";
     const MAX_ITEMS = 100;
-    const REQUIRED_MATCHES = 3; // Muss 3x hintereinander identisch erkannt werden
+    const EXPECTED_LENGTH = 7;
+    const REQUIRED_MATCHES = 3;
     const SCAN_WARMUP_MS = 800;
 
     let items = loadItems();
@@ -114,11 +116,15 @@
       return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
 
+    function isValidBarcode(code) {
+      return new RegExp(`^\\d{${EXPECTED_LENGTH}}$`).test(code);
+    }
+
     function fillToHundred() {
       while (items.length < MAX_ITEMS) {
         const n = items.length + 1;
         items.push({
-          barcode: String(4000000000000 + n),
+          barcode: String(2000000 + n).padStart(EXPECTED_LENGTH, "0"),
           price: Number((0.99 + (n % 15) * 0.5).toFixed(2))
         });
       }
@@ -133,12 +139,19 @@
         elStatus.textContent = "Limit von 100 Artikeln erreicht. Bitte jetzt senden.";
         return;
       }
-      const barcode = elBarcode.value.trim();
+      const barcode = elBarcode.value.replace(/\D+/g, "").trim();
       const price = Number(elPrice.value.replace(",", ".").trim());
-      if (!barcode || Number.isNaN(price) || price < 0) {
-        elStatus.textContent = "Bitte gültigen Barcode und Preis eingeben.";
+
+      if (!isValidBarcode(barcode)) {
+        elStatus.innerHTML = `<span class="warn">Barcode muss exakt ${EXPECTED_LENGTH} Ziffern haben (aktuell: ${escapeHtml(barcode || "leer")}).</span>`;
+        elBarcode.focus();
         return;
       }
+      if (Number.isNaN(price) || price < 0) {
+        elStatus.textContent = "Bitte einen gültigen Preis eingeben.";
+        return;
+      }
+
       items.push({ barcode, price });
       saveItems();
       render();
@@ -161,10 +174,17 @@
         elScanInfo.textContent = "Kamera fokussiert…";
         return;
       }
-    
-      const cleaned = String(rawValue || "").trim();
+
+      const cleaned = String(rawValue || "").replace(/\D+/g, "").trim();
       if (!cleaned) return;
-    
+
+      if (!isValidBarcode(cleaned)) {
+        lastCandidate = "";
+        matchCount = 0;
+        elScanInfo.innerHTML = `<span class="warn">Verworfen: ${escapeHtml(cleaned)} (${cleaned.length} statt ${EXPECTED_LENGTH} Ziffern)</span>`;
+        return;
+      }
+
       if (cleaned !== lastCandidate || now - lastSeenAt > 2000) {
         lastCandidate = cleaned;
         matchCount = 1;
@@ -172,14 +192,13 @@
         matchCount += 1;
       }
       lastSeenAt = now;
-    
-      const lengthHint = cleaned.length < 7 ? " (Achtung: < 7 Stellen)" : "";
-      elScanInfo.textContent = `Prüfe Code: ${cleaned}${lengthHint} (${matchCount}/${REQUIRED_MATCHES})`;
-    
+
+      elScanInfo.textContent = `Prüfe Code: ${cleaned} (${matchCount}/${REQUIRED_MATCHES})`;
+
       if (matchCount >= REQUIRED_MATCHES) {
         elBarcode.value = cleaned;
         elPrice.focus();
-        elScanInfo.textContent = `Sicher erkannt: ${cleaned}${lengthHint}`;
+        elScanInfo.textContent = `Sicher erkannt: ${cleaned}`;
         if (navigator.vibrate) navigator.vibrate(80);
         stopScan();
       }
@@ -201,7 +220,6 @@
       scanStartedAt = Date.now();
       lastSeenAt = 0;
 
-      // Falls der Browser Continuous Focus unterstützt
       const track = stream.getVideoTracks()[0];
       const caps = track.getCapabilities ? track.getCapabilities() : {};
       if (caps.focusMode && caps.focusMode.includes("continuous")) {
@@ -233,7 +251,7 @@
           const detector = new BarcodeDetector({
             formats: ["ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "itf", "codabar"]
           });
-          elScanInfo.textContent = "Scanner aktiv (BarcodeDetector) – Code ruhig im Rahmen halten…";
+          elScanInfo.textContent = "Scanner aktiv – 7-stelligen Code ruhig im Rahmen halten…";
 
           const loop = async () => {
             if (!scanning) return;
@@ -250,7 +268,7 @@
           const hints = new Map();
           hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
           zxingReader = new ZXing.BrowserMultiFormatReader(hints);
-          elScanInfo.textContent = "Scanner aktiv (ZXing-Fallback) – Code ruhig im Rahmen halten…";
+          elScanInfo.textContent = "Scanner aktiv (ZXing) – 7-stelligen Code ruhig im Rahmen halten…";
 
           zxingReader.decodeFromVideoElementContinuously(elVideo, (result) => {
             if (!scanning || !result) return;
