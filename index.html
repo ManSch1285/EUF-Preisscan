@@ -18,7 +18,9 @@
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .list { max-height: 220px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
     .item { display: flex; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
-    video { width: 100%; border-radius: 10px; background: #000; display: none; }
+    .scanner-box { position: relative; margin-top: 8px; display: none; }
+    video { width: 100%; border-radius: 10px; background: #000; display: block; }
+    .aim { position: absolute; left: 8%; right: 8%; top: 35%; height: 30%; border: 2px solid #22c55e; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.25); }
     .status { font-size: 13px; color: #334155; min-height: 18px; }
   </style>
 </head>
@@ -31,13 +33,16 @@
 
     <div class="card">
       <button id="scanBtn" class="btn-dark" type="button">Kamera-Scanner starten</button>
-      <video id="video" playsinline muted style="margin-top:8px;"></video>
+      <div id="scannerBox" class="scanner-box">
+        <video id="video" playsinline muted autoplay></video>
+        <div class="aim"></div>
+      </div>
       <div id="scanInfo" class="status" style="margin-top:6px;"></div>
     </div>
 
     <form id="addForm" class="card" style="display:flex;flex-direction:column;gap:8px;">
       <div class="row">
-        <input id="barcode" type="text" inputmode="numeric" placeholder="Barcode (z. B. 4006381333931)" required />
+        <input id="barcode" type="text" inputmode="numeric" placeholder="Barcode (z. B. 2000235)" required />
         <input id="price" type="text" inputmode="decimal" placeholder="Preis (z. B. 1,99)" required />
       </div>
       <button class="btn-blue" type="submit">Artikel hinzufügen</button>
@@ -53,14 +58,20 @@
     <button id="sendBtn" class="btn-send" type="button" disabled>An Google Sheet senden (0 Artikel)</button>
   </div>
 
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <script>
     const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzUiXv_QbJO9kmGF86KFL2OAm3CiDCLrIceuN3KgCYQseyypjjRYKMx3uUZ7LH67W7F/exec";
     const STORAGE_KEY = "quickscan_items_v1";
     const MAX_ITEMS = 100;
+    const REQUIRED_MATCHES = 2; // Muss 2x hintereinander identisch erkannt werden
 
     let items = loadItems();
     let stream = null;
     let scanning = false;
+    let rafId = null;
+    let zxingReader = null;
+    let lastCandidate = "";
+    let matchCount = 0;
 
     const elCounter = document.getElementById("counter");
     const elList = document.getElementById("list");
@@ -69,7 +80,9 @@
     const elBarcode = document.getElementById("barcode");
     const elPrice = document.getElementById("price");
     const elVideo = document.getElementById("video");
+    const elScannerBox = document.getElementById("scannerBox");
     const elScanInfo = document.getElementById("scanInfo");
+    const elScanBtn = document.getElementById("scanBtn");
 
     function loadItems() {
       try {
@@ -139,7 +152,53 @@
       elStatus.textContent = "Zwischenspeicher geleert.";
     });
 
-    document.getElementById("scanBtn").addEventListener("click", async () => {
+    function acceptBarcode(rawValue) {
+      const cleaned = String(rawValue || "").trim();
+      if (!cleaned) return;
+
+      if (cleaned === lastCandidate) {
+        matchCount += 1;
+      } else {
+        lastCandidate = cleaned;
+        matchCount = 1;
+      }
+
+      elScanInfo.textContent = `Prüfe Code: ${cleaned} (${matchCount}/${REQUIRED_MATCHES})`;
+
+      if (matchCount >= REQUIRED_MATCHES) {
+        elBarcode.value = cleaned;
+        elPrice.focus();
+        elScanInfo.textContent = `Sicher erkannt: ${cleaned}`;
+        if (navigator.vibrate) navigator.vibrate(80);
+        stopScan();
+      }
+    }
+
+    async function startCameraStream() {
+      const constraints = {
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      };
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      elVideo.srcObject = stream;
+      elScannerBox.style.display = "block";
+      await elVideo.play();
+
+      // Falls der Browser Continuous Focus unterstützt
+      const track = stream.getVideoTracks()[0];
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (caps.focusMode && caps.focusMode.includes("continuous")) {
+        try {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+        } catch {}
+      }
+    }
+
+    elScanBtn.addEventListener("click", async () => {
       if (scanning) {
         stopScan();
         return;
@@ -148,44 +207,65 @@
         elScanInfo.textContent = "Kamera-API hier nicht verfügbar. Bitte Barcode manuell eingeben.";
         return;
       }
+
+      lastCandidate = "";
+      matchCount = 0;
+
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-        elVideo.srcObject = stream;
-        elVideo.style.display = "block";
-        await elVideo.play();
+        await startCameraStream();
         scanning = true;
-        document.getElementById("scanBtn").textContent = "Kamera stoppen";
+        elScanBtn.textContent = "Kamera stoppen";
 
         if ("BarcodeDetector" in window) {
-          const detector = new BarcodeDetector();
-          elScanInfo.textContent = "Suche nach Barcode…";
+          const detector = new BarcodeDetector({
+            formats: ["ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "itf", "codabar"]
+          });
+          elScanInfo.textContent = "Scanner aktiv (BarcodeDetector) – Code ruhig im Rahmen halten…";
+
           const loop = async () => {
             if (!scanning) return;
             try {
               const codes = await detector.detect(elVideo);
               if (codes.length > 0) {
-                elBarcode.value = codes[0].rawValue;
-                elPrice.focus();
-                elScanInfo.textContent = `Erkannt: ${codes[0].rawValue}`;
-                stopScan();
-                return;
+                acceptBarcode(codes[0].rawValue);
               }
             } catch {}
-            requestAnimationFrame(loop);
+            rafId = requestAnimationFrame(loop);
           };
-          requestAnimationFrame(loop);
+          rafId = requestAnimationFrame(loop);
+        } else if (window.ZXing) {
+          const hints = new Map();
+          hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+          zxingReader = new ZXing.BrowserMultiFormatReader(hints);
+          elScanInfo.textContent = "Scanner aktiv (ZXing-Fallback) – Code ruhig im Rahmen halten…";
+
+          zxingReader.decodeFromVideoElementContinuously(elVideo, (result) => {
+            if (!scanning || !result) return;
+            acceptBarcode(result.getText());
+          });
         } else {
-          elScanInfo.textContent = "Kamera aktiv. BarcodeDetector wird in diesem Browser nicht unterstützt – bitte manuell abtippen.";
+          elScanInfo.textContent = "Kamera aktiv, aber kein Decoder verfügbar – bitte manuell eingeben.";
         }
       } catch (err) {
         elScanInfo.textContent = `Kamera nicht startbar: ${err.message}`;
+        stopScan();
       }
     });
 
     function stopScan() {
       scanning = false;
-      document.getElementById("scanBtn").textContent = "Kamera-Scanner starten";
-      elVideo.style.display = "none";
+      lastCandidate = "";
+      matchCount = 0;
+      elScanBtn.textContent = "Kamera-Scanner starten";
+      elScannerBox.style.display = "none";
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (zxingReader) {
+        try { zxingReader.reset(); } catch {}
+        zxingReader = null;
+      }
       if (stream) {
         stream.getTracks().forEach(t => t.stop());
         stream = null;
