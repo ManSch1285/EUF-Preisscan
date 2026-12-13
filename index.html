@@ -63,7 +63,8 @@
     const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzUiXv_QbJO9kmGF86KFL2OAm3CiDCLrIceuN3KgCYQseyypjjRYKMx3uUZ7LH67W7F/exec";
     const STORAGE_KEY = "quickscan_items_v1";
     const MAX_ITEMS = 100;
-    const REQUIRED_MATCHES = 2; // Muss 2x hintereinander identisch erkannt werden
+    const REQUIRED_MATCHES = 3; // Muss 3x hintereinander identisch erkannt werden
+    const SCAN_WARMUP_MS = 800;
 
     let items = loadItems();
     let stream = null;
@@ -72,6 +73,8 @@
     let zxingReader = null;
     let lastCandidate = "";
     let matchCount = 0;
+    let scanStartedAt = 0;
+    let lastSeenAt = 0;
 
     const elCounter = document.getElementById("counter");
     const elList = document.getElementById("list");
@@ -153,22 +156,30 @@
     });
 
     function acceptBarcode(rawValue) {
+      const now = Date.now();
+      if (now - scanStartedAt < SCAN_WARMUP_MS) {
+        elScanInfo.textContent = "Kamera fokussiert…";
+        return;
+      }
+    
       const cleaned = String(rawValue || "").trim();
       if (!cleaned) return;
-
-      if (cleaned === lastCandidate) {
-        matchCount += 1;
-      } else {
+    
+      if (cleaned !== lastCandidate || now - lastSeenAt > 2000) {
         lastCandidate = cleaned;
         matchCount = 1;
+      } else {
+        matchCount += 1;
       }
-
-      elScanInfo.textContent = `Prüfe Code: ${cleaned} (${matchCount}/${REQUIRED_MATCHES})`;
-
+      lastSeenAt = now;
+    
+      const lengthHint = cleaned.length < 7 ? " (Achtung: < 7 Stellen)" : "";
+      elScanInfo.textContent = `Prüfe Code: ${cleaned}${lengthHint} (${matchCount}/${REQUIRED_MATCHES})`;
+    
       if (matchCount >= REQUIRED_MATCHES) {
         elBarcode.value = cleaned;
         elPrice.focus();
-        elScanInfo.textContent = `Sicher erkannt: ${cleaned}`;
+        elScanInfo.textContent = `Sicher erkannt: ${cleaned}${lengthHint}`;
         if (navigator.vibrate) navigator.vibrate(80);
         stopScan();
       }
@@ -187,6 +198,8 @@
       elVideo.srcObject = stream;
       elScannerBox.style.display = "block";
       await elVideo.play();
+      scanStartedAt = Date.now();
+      lastSeenAt = 0;
 
       // Falls der Browser Continuous Focus unterstützt
       const track = stream.getVideoTracks()[0];
