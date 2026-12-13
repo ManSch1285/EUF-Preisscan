@@ -64,7 +64,7 @@
     
     <div id="list" class="list"></div>
     <div id="status" class="status"></div>
-    <button id="sendBtn" class="btn-send" type="button" disabled>An Google Sheet senden (0 Artikel)</button>
+    <button id="sendBtn" class="btn-send" type="button" disabled>An EUF senden (0 Artikel)</button>
   </div>
 
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
@@ -115,7 +115,7 @@
 
     function render() {
       elCounter.textContent = `${items.length} / ${MAX_ITEMS} Artikel`;
-      elSend.textContent = `An Google Sheet senden (${items.length} Artikel)`;
+      elSend.textContent = `An EUF senden (${items.length} Artikel)`;
       elSend.disabled = items.length === 0;
       elList.innerHTML = items.map((it, idx) =>
         `<div class="item"><span>#${idx + 1} · ${escapeHtml(it.barcode)}</span><strong>${Number(it.price).toFixed(2)} €</strong></div>`
@@ -327,7 +327,7 @@ elSend.addEventListener("click", async () => {
       }
 
       elSend.disabled = true;
-      elStatus.textContent = "Sende Artikel an Google Sheet…";
+      elStatus.textContent = "Sende Artikel an EUF …";
 
       try {
         await fetch(WEBHOOK_URL, {
