@@ -53,7 +53,6 @@
     </form>
 
     <div class="row">
-      <button id="fillBtn" class="btn-muted" type="button" onclick="fillToHundred()">Mit Testdaten füllen (auf 100)</button>
       <button id="clearBtn" class="btn-muted" type="button">Leeren</button>
     </div>
 
@@ -127,19 +126,6 @@
 
     function isValidBarcode(code) {
       return new RegExp(`^\\d{${EXPECTED_LENGTH}}$`).test(code);
-    }
-
-    function fillToHundred() {
-      while (items.length < MAX_ITEMS) {
-        const n = items.length + 1;
-        items.push({
-          barcode: String(2000000 + n).padStart(EXPECTED_LENGTH, "0"),
-          price: Number((0.99 + (n % 15) * 0.5).toFixed(2))
-        });
-      }
-      saveItems();
-      render();
-      elStatus.textContent = "Zwischenspeicher auf 100 Testartikel aufgefüllt.";
     }
 
     document.getElementById("addForm").addEventListener("submit", (e) => {
