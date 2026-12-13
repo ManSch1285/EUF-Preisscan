@@ -27,10 +27,16 @@
 </head>
 <body>
   <div class="app">
-    <div>
-      <h1 style="margin:0;font-size:20px;">QuickScan Preis-Erfassung</h1>
-      <div id="counter" style="font-size:14px;color:#475569;margin-top:4px;">0 / 100 Artikel</div>
+      <div class="header" style="display:flex;align-items:center;gap:10px;">
+      <img src="./logo.png" alt="Logo" style="height:36px;width:auto;border-radius:6px;object-fit:contain;" />
+      <div>
+        <h1 style="margin:0;font-size:20px;">QuickScan Preis-Erfassung</h1>
+        <div id="counter" style="font-size:14px;color:#475569;margin-top:2px;">0 / 100 Artikel</div>
+      </div>
     </div>
+
+    <div class="card">
+      <button id="scanBtn" class="btn-dark" type="button">Kamera-Scanner starten</button>
 
     <div class="card">
       <button id="scanBtn" class="btn-dark" type="button">Kamera-Scanner starten</button>
