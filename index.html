@@ -41,7 +41,7 @@
         <video id="video" playsinline muted autoplay></video>
         <div class="aim"></div>
       </div>
-      <div id="scanInfo" class="status" style="margin-top:6px;"></div>
+      <div id="scanInfo" class="status" style="margin-top:18px;"></div>
     </div>
 
     <form id="addForm" class="card" style="display:flex;flex-direction:column;gap:8px;">
@@ -97,7 +97,6 @@
     const elScanInfo = document.getElementById("scanInfo");
     const elScanBtn = document.getElementById("scanBtn");
     const elEmail = document.getElementById("copyEmail");
-    const email = elEmail ? elEmail.value.trim() : "";
 
     function loadItems() {
       try {
