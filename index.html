@@ -54,6 +54,11 @@
       <button id="clearBtn" class="btn-muted" type="button">Leeren</button>
     </div>
 
+    <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+      <label for="copyEmail" style="font-size:13px;font-weight:600;">Kopie per E-Mail senden (optional)</label>
+      <input id="copyEmail" type="email" inputmode="email" placeholder="name@beispiel.de" autocomplete="email" />
+    </div>
+    
     <div id="list" class="list"></div>
     <div id="status" class="status"></div>
     <button id="sendBtn" class="btn-send" type="button" disabled>An Google Sheet senden (0 Artikel)</button>
@@ -61,7 +66,7 @@
 
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <script>
-    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzUiXv_QbJO9kmGF86KFL2OAm3CiDCLrIceuN3KgCYQseyypjjRYKMx3uUZ7LH67W7F/exec";
+    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxIRMreAcG1xNpoGWxNweeDiMlbC1DcxU7zEyaDSTcGOHBJw2H3dwVxdqhmOQBy__zS/exec";
     const STORAGE_KEY = "quickscan_items_v1";
     const MAX_ITEMS = 100;
     const EXPECTED_LENGTH = 7;
@@ -88,6 +93,8 @@
     const elScannerBox = document.getElementById("scannerBox");
     const elScanInfo = document.getElementById("scanInfo");
     const elScanBtn = document.getElementById("scanBtn");
+    const elEmail = document.getElementById("copyEmail");
+    const email = elEmail ? elEmail.value.trim() : "";
 
     function loadItems() {
       try {
@@ -303,22 +310,36 @@
       }
     }
 
-    elSend.addEventListener("click", async () => {
+elSend.addEventListener("click", async () => {
       if (items.length === 0) return;
+
+      // HIER einfügen (E-Mail prüfen + Versand mit { items, email })
+      const elEmail = document.getElementById("copyEmail");
+      const email = elEmail ? elEmail.value.trim() : "";
+
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        elStatus.innerHTML = `<span class="warn">Bitte eine gültige E-Mail-Adresse eingeben oder das Feld leer lassen.</span>`;
+        elEmail.focus();
+        return;
+      }
+
       elSend.disabled = true;
       elStatus.textContent = "Sende Artikel an Google Sheet…";
+
       try {
         await fetch(WEBHOOK_URL, {
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ items })
+          body: JSON.stringify({ items, email })
         });
         const count = items.length;
         items = [];
         saveItems();
         render();
-        elStatus.textContent = `${count} Artikel gesendet. Bitte kurz im Google Sheet prüfen.`;
+        elStatus.textContent = email
+          ? `${count} Artikel gesendet. Kopie an ${email} angefordert.`
+          : `${count} Artikel gesendet. Bitte kurz im Google Sheet prüfen.`;
       } catch (err) {
         elStatus.textContent = `Fehler beim Senden: ${err.message}`;
         elSend.disabled = false;
