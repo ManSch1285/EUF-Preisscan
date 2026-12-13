@@ -1,637 +1,220 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>QuickScan Preis-Erfassung</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Html5-QRCode (Optional für echte Kamera-Unterstützung auf HTTPS/Mobile) -->
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        /* Custom Scrollbar für die Smartphone-Ansicht */
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-
-        /* Laser-Scan Animation */
-        @keyframes scanLaser {
-            0% { top: 15%; opacity: 0.4; }
-            50% { top: 82%; opacity: 1; }
-            100% { top: 15%; opacity: 0.4; }
-        }
-        .laser-line {
-            animation: scanLaser 2.2s ease-in-out infinite;
-        }
-
-        /* Sanftes Einblenden neuer Listen-Elemente */
-        @keyframes slideDown {
-            from { opacity: 0; transform: translateY(-10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-item {
-            animation: slideDown 0.25s ease-out forwards;
-        }
-    </style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QuickScan Preis-Erfassung</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #eef2f6; color: #0f172a; }
+    .app { max-width: 440px; margin: 0 auto; min-height: 100vh; background: #fff; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; }
+    .card { border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; background: #f8fafc; }
+    .row { display: flex; gap: 8px; }
+    input { width: 100%; padding: 10px; border: 1px solid #94a3b8; border-radius: 8px; font-size: 16px; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; border: 0; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .btn-dark { background: #0f172a; color: #fff; }
+    .btn-blue { background: #2563eb; color: #fff; }
+    .btn-send { background: #16a34a; color: #fff; }
+    .btn-muted { background: #e2e8f0; color: #0f172a; font-size: 13px; padding: 8px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .list { max-height: 220px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+    .item { display: flex; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+    video { width: 100%; border-radius: 10px; background: #000; display: none; }
+    .status { font-size: 13px; color: #334155; min-height: 18px; }
+  </style>
 </head>
-<body class="bg-slate-200 min-h-screen flex items-center justify-center sm:p-4 text-slate-800">
-
-    <!-- Haupt-Container: Vollbild auf Mobile, zentrierter Smartphone-Rahmen auf Desktop -->
-    <div id="app-shell" class="w-full h-[100dvh] sm:h-[844px] sm:max-w-[412px] bg-slate-50 sm:rounded-[2.5rem] sm:shadow-2xl sm:border-[8px] sm:border-slate-900 flex flex-col overflow-hidden relative">
-
-        <!-- Smartphone Notch / Statusleiste (nur auf Desktop sichtbar als Rahmen-Detail) -->
-        <div class="hidden sm:flex items-center justify-between px-6 pt-2 pb-1 bg-white text-[11px] font-semibold text-slate-500 select-none">
-            <span>12:02</span>
-            <div class="w-24 h-4 bg-slate-900 rounded-full"></div>
-            <div class="flex items-center gap-1">
-                <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
-                <i data-lucide="battery-full" class="w-4 h-4"></i>
-            </div>
-        </div>
-
-        <!-- 1. KOPFBEREICH (Header) -->
-        <header class="bg-white border-b border-slate-200 px-4 pt-3 pb-3.5 shrink-0 z-10 shadow-sm">
-            <div class="flex items-center justify-between mb-2">
-                <div class="flex items-center gap-2">
-                    <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
-                        <i data-lucide="scan-barcode" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <h1 class="font-bold text-base leading-tight text-slate-900">QuickScan Preis-Erfassung</h1>
-                        <!-- Google Sheet Status-Badge -->
-                        <button onclick="openSettingsModal()" class="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-full mt-0.5 transition border border-emerald-200">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                            <span id="sheet-name-display" class="font-medium truncate max-w-[165px]">Verbunden: Artikelliste_2026</span>
-                            <i data-lucide="settings" class="w-3 h-3 text-emerald-600"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Info / Hilfe Button -->
-                <button onclick="openHelpModal()" aria-label="Anleitung öffnen" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95">
-                    <i data-lucide="help-circle" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <!-- Fortschrittsanzeige & Zähler -->
-            <div class="mt-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
-                    <span class="text-slate-600">Erfasste Artikel</span>
-                    <span id="counter-text" class="text-blue-700 font-bold">0 / 100</span>
-                </div>
-                <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                    <div id="progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 0%"></div>
-                </div>
-            </div>
-        </header>
-
-        <!-- SCROLLBARER HAUPTBEREICH -->
-        <main class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 pb-28">
-
-            <!-- Warnbanner bei vollem Speicher (100/100) -->
-            <div id="limit-banner" class="hidden bg-amber-50 border-2 border-amber-400 rounded-2xl p-3.5 text-amber-900 shadow-sm animate-item">
-                <div class="flex items-start gap-3">
-                    <div class="p-2 bg-amber-400/20 rounded-xl text-amber-700 shrink-0">
-                        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <p class="font-bold text-sm">Liste voll (100/100)!</p>
-                        <p class="text-xs text-amber-800 mt-0.5 leading-relaxed">
-                            Das Maximum von 100 Artikeln ist erreicht. Bitte klicke unten auf <strong>„An Google Sheet senden“</strong>, um die Liste zu übertragen und Platz für neue Scans zu schaffen.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 2. EINGABE- & SCANNER-BEREICH -->
-            <section id="input-card" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3.5 transition-opacity">
-                <!-- Scanner Starten Button -->
-                <button id="btn-open-scanner" onclick="openScannerModal()" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-semibold rounded-xl flex items-center justify-center gap-2.5 shadow-sm transition">
-                    <i data-lucide="camera" class="w-5 h-5 text-blue-400"></i>
-                    <span>Kamera-Scanner starten</span>
-                </button>
-
-                <!-- Formularfelder -->
-                <form id="item-form" onsubmit="handleFormSubmit(event)" class="space-y-3">
-                    <input type="hidden" id="edit-id" value="">
-
-                    <div class="grid grid-cols-12 gap-2.5">
-                        <!-- Barcode Eingabe -->
-                        <div class="col-span-7">
-                            <label for="barcode-input" class="block text-xs font-semibold text-slate-600 mb-1">Barcode-Nummer</label>
-                            <div class="relative">
-                                <input type="text" inputmode="numeric" pattern="[0-9]*" id="barcode-input" placeholder="z. B. 4006381333931" required
-                                    class="w-full pl-3 pr-8 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
-                                <button type="button" onclick="clearBarcode()" title="Feld leeren" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
-                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Preis Eingabe -->
-                        <div class="col-span-5">
-                            <label for="price-input" class="block text-xs font-semibold text-slate-600 mb-1">Preis (€)</label>
-                            <div class="relative">
-                                <input type="number" step="0.01" min="0" inputmode="decimal" id="price-input" placeholder="0,00" required
-                                    class="w-full pl-3 pr-7 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
-                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">€</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Artikel hinzufügen / speichern Button -->
-                    <div class="flex gap-2 pt-0.5">
-                        <button type="submit" id="btn-add-item" class="flex-1 py-3 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 transition">
-                            <i data-lucide="plus-circle" class="w-5 h-5"></i>
-                            <span id="btn-add-text">Artikel hinzufügen</span>
-                        </button>
-                        <button type="button" id="btn-cancel-edit" onclick="cancelEdit()" class="hidden py-3 px-3.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-sm rounded-xl transition">
-                            Abbrechen
-                        </button>
-                    </div>
-                </form>
-            </section>
-
-            <!-- 3. ARTIKEL-LISTE (Zwischenspeicher) -->
-            <section class="space-y-2.5">
-                <div class="flex items-center justify-between px-1">
-                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Zwischenspeicher (<span id="list-count-badge">0</span>)</h2>
-
-                    <!-- Demo-Helfer Button zum schnellen Testen des 100er-Limits -->
-                    <button id="btn-fill-demo" onclick="fillToHundred()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1">
-                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                        <span>Mit Testdaten füllen (auf 100)</span>
-                    </button>
-                </div>
-
-                <!-- Container für dynamische Artikel-Einträge -->
-                <div id="items-list" class="space-y-2">
-                    <!-- Wird per JS befüllt -->
-                </div>
-
-                <!-- Leer-Zustand -->
-                <div id="empty-state" class="hidden bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
-                    <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2.5">
-                        <i data-lucide="barcode" class="w-6 h-6"></i>
-                    </div>
-                    <p class="text-sm font-semibold text-slate-700">Noch keine Artikel erfasst</p>
-                    <p class="text-xs text-slate-500 mt-1">Scanne einen Barcode oder gib Nummer & Preis oben manuell ein.</p>
-                </div>
-            </section>
-        </main>
-
-        <!-- 4. STICKY FOOTER: SENDEN-BEREICH -->
-        <footer class="bg-white/95 backdrop-blur border-t border-slate-200 p-3.5 shrink-0 z-10 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
-            <button id="btn-send-sheet" onclick="sendToGoogleSheet()" disabled
-                class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md flex items-center justify-center gap-2 transition-all">
-                <i data-lucide="sheet" class="w-5 h-5"></i>
-                <span id="btn-send-text">An Google Sheet senden (0 Artikel)</span>
-            </button>
-        </footer>
-
-        <!-- ===================================================================== -->
-        <!-- MODALS / OVERLAYS (Innerhalb des Smartphone-Rahmens)                 -->
-        <!-- ===================================================================== -->
-
-        <!-- MODAL 1: KAMERA-SCANNER OVERLAY -->
-        <div id="scanner-modal" class="hidden absolute inset-0 z-50 bg-slate-950 text-white flex flex-col">
-            <!-- Top Bar -->
-            <div class="flex items-center justify-between p-4 bg-slate-900/90 border-b border-slate-800">
-                <div class="flex items-center gap-2">
-                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span>
-                    <span class="font-semibold text-sm">Barcode-Scanner aktiv</span>
-                </div>
-                <button onclick="closeScannerModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <!-- Sucher-Bereich (Kamera-Simulation + optionaler Echt-Kamera-Container) -->
-            <div class="flex-1 relative flex flex-col items-center justify-center p-6 overflow-hidden bg-gradient-to-b from-slate-900 via-slate-800 to-slate-950">
-                <!-- Echtes Kamera-Video Element (falls Nutzer Kamera freigibt) -->
-                <div id="reader" class="w-full max-w-xs rounded-2xl overflow-hidden hidden mb-4 border-2 border-blue-500"></div>
-
-                <!-- Simulierter Kamera-Sucher -->
-                <div id="simulated-viewfinder" class="relative w-full max-w-[290px] h-48 rounded-2xl border-2 border-white/30 bg-slate-900/70 shadow-2xl flex items-center justify-center overflow-hidden">
-                    <!-- Ecken-Markierungen -->
-                    <div class="absolute top-3 left-3 w-6 h-6 border-t-4 border-l-4 border-blue-400 rounded-tl-lg"></div>
-                    <div class="absolute top-3 right-3 w-6 h-6 border-t-4 border-r-4 border-blue-400 rounded-tr-lg"></div>
-                    <div class="absolute bottom-3 left-3 w-6 h-6 border-b-4 border-l-4 border-blue-400 rounded-bl-lg"></div>
-                    <div class="absolute bottom-3 right-3 w-6 h-6 border-b-4 border-r-4 border-blue-400 rounded-br-lg"></div>
-
-                    <!-- Animierte rote Laserlinie -->
-                    <div class="laser-line absolute left-4 right-4 h-0.5 bg-red-500 shadow-[0_0_12px_2px_rgba(239,68,68,0.9)]"></div>
-
-                    <!-- Beispiel-Barcode-Grafik im Sucher -->
-                    <div class="text-center opacity-50 select-none">
-                        <i data-lucide="barcode" class="w-24 h-16 mx-auto text-slate-300"></i>
-                        <p class="text-[11px] font-mono tracking-widest mt-1">4006381333931</p>
-                    </div>
-                </div>
-
-                <p class="text-xs text-slate-300 text-center mt-5 max-w-[270px] leading-relaxed">
-                    Halte den Barcode ruhig in den Rahmen. Im Mockup kannst du direkt einen realistischen Test-Scan auslösen:
-                </p>
-
-                <!-- Aktionsbuttons im Scanner -->
-                <div class="w-full max-w-[290px] mt-5 space-y-2.5">
-                    <button onclick="triggerSimulatedScan()" class="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition">
-                        <i data-lucide="zap" class="w-4 h-4 text-yellow-300"></i>
-                        <span>Test-Barcode scannen</span>
-                    </button>
-
-                    <button id="btn-real-camera" onclick="startRealCamera()" class="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-xl border border-slate-700 flex items-center justify-center gap-2 transition">
-                        <i data-lucide="video" class="w-4 h-4"></i>
-                        <span>Echte Smartphone-Kamera testen</span>
-                    </button>
-                </div>
-                <p id="camera-error-msg" class="hidden text-[11px] text-amber-400 text-center mt-2 max-w-[280px]"></p>
-            </div>
-        </div>
-
-        <!-- MODAL 2: LADEZUSTAND & GOOGLE SHEET VORSCHAU -->
-        <div id="sheet-preview-modal" class="hidden absolute inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-            <div class="bg-white w-full rounded-3xl shadow-2xl overflow-hidden max-h-[90%] flex flex-col">
-
-                <!-- Lade-Ansicht -->
-                <div id="sync-loading-view" class="p-8 text-center space-y-4">
-                    <div class="w-14 h-14 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin mx-auto"></div>
-                    <div>
-                        <h3 class="font-bold text-base text-slate-900">Übertrage Daten ans Ende der Tabelle...</h3>
-                        <p class="text-xs text-slate-500 mt-1">Verbinde mit Google Sheets API (<span id="sync-sheet-label">Artikelliste_2026</span>)</p>
-                    </div>
-                </div>
-
-                <!-- Ergebnis-Vorschau des Google Sheets -->
-                <div id="sync-success-view" class="hidden flex flex-col max-h-[85vh]">
-                    <div class="bg-emerald-600 text-white p-4 flex items-center justify-between">
-                        <div class="flex items-center gap-2.5">
-                            <div class="p-1.5 bg-white/20 rounded-lg">
-                                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                            </div>
-                            <div>
-                                <h3 class="font-bold text-sm">Erfolgreich angehängt!</h3>
-                                <p id="sync-summary-text" class="text-[11px] text-emerald-100">X Artikel wurden unten eingefügt.</p>
-                            </div>
-                        </div>
-                        <button onclick="closeSheetPreviewModal()" class="p-1.5 rounded-lg hover:bg-white/20">
-                            <i data-lucide="x" class="w-5 h-5"></i>
-                        </button>
-                    </div>
-
-                    <div class="p-4 overflow-y-auto space-y-3">
-                        <div class="flex items-center justify-between text-xs text-slate-600">
-                            <span class="font-semibold flex items-center gap-1.5">
-                                <i data-lucide="table" class="w-4 h-4 text-emerald-600"></i>
-                                Vorschau: <span id="preview-sheet-title" class="font-bold text-slate-800">Artikelliste_2026</span>
-                            </span>
-                            <span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-semibold text-[10px]">Ende der Liste</span>
-                        </div>
-
-                        <!-- Simulierte Google-Sheets-Tabelle -->
-                        <div class="border border-slate-300 rounded-xl overflow-hidden text-xs">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr class="bg-slate-100 border-b border-slate-300 text-slate-600 font-semibold">
-                                        <th class="py-2 px-2 border-r border-slate-300 w-9 text-center">#</th>
-                                        <th class="py-2 px-2.5 border-r border-slate-300">A: Barcode</th>
-                                        <th class="py-2 px-2.5 border-r border-slate-300">B: Preis</th>
-                                        <th class="py-2 px-2">C: Zeitstempel</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="sheet-table-body" class="divide-y divide-slate-200 font-mono text-[11px]">
-                                    <!-- Wird dynamisch mit bestehenden + neu angehängten Zeilen befüllt -->
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <p class="text-[11px] text-slate-500 bg-slate-100 p-2.5 rounded-xl leading-relaxed">
-                            <strong>Hinweis:</strong> Der Zwischenspeicher auf dem Smartphone wurde geleert. Du kannst jetzt direkt die nächsten bis zu 100 Artikel erfassen.
-                        </p>
-                    </div>
-
-                    <div class="p-3.5 border-t border-slate-200 bg-slate-50">
-                        <button onclick="closeSheetPreviewModal()" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm rounded-xl transition">
-                            Weiter erfassen
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- MODAL 3: ANLEITUNG ("Wie funktioniert's?") -->
-        <div id="help-modal" class="hidden absolute inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-            <div class="bg-white w-full rounded-3xl shadow-2xl overflow-hidden max-h-[88%] flex flex-col">
-                <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-                    <div class="flex items-center gap-2">
-                        <i data-lucide="info" class="w-5 h-5 text-blue-600"></i>
-                        <h3 class="font-bold text-sm text-slate-900">Wie funktioniert die App?</h3>
-                    </div>
-                    <button onclick="closeHelpModal()" class="p-1.5 rounded-xl hover:bg-slate-200 text-slate-600">
-                        <i data-lucide="x" class="w-5 h-5"></i>
-                    </button>
-                </div>
-
-                <div class="p-4 overflow-y-auto space-y-4 text-xs text-slate-600 leading-relaxed">
-                    <div class="space-y-1.5">
-                        <h4 class="font-bold text-slate-900 text-sm">1. Keine Installation nötig</h4>
-                        <p>Diese Web-App läuft direkt im Smartphone-Browser (Safari / Chrome). Über <em>„Zum Home-Bildschirm hinzufügen“</em> verhält sie sich wie eine echte App.</p>
-                    </div>
-
-                    <div class="space-y-1.5">
-                        <h4 class="font-bold text-slate-900 text-sm">2. Offline-Zwischenspeicher (bis 100 Artikel)</h4>
-                        <p>Alle gescannten Barcodes und Preise werden sofort sicher im Browser (<code>LocalStorage</code>) gespeichert – selbst wenn im Lager oder Laden kurz kein Empfang ist.</p>
-                    </div>
-
-                    <div class="space-y-1.5">
-                        <h4 class="font-bold text-slate-900 text-sm">3. Anbindung an dein echtes Google Sheet</h4>
-                        <p>Für den Produktivbetrieb verbindest du diese Oberfläche kostenlos über ein kleines <strong>Google Apps Script</strong> mit deiner Tabelle:</p>
-                        <ol class="list-decimal pl-4 space-y-1 text-slate-700 font-medium">
-                            <li>Öffne dein Google Sheet &rarr; <strong>Erweiterungen &rarr; Apps Script</strong>.</li>
-                            <li>Füge eine <code>doPost(e)</code>-Funktion ein, die per <code>sheet.appendRow([barcode, preis, datum])</code> neue Zeilen immer ans Ende anhängt.</li>
-                            <li>Klicke auf <strong>Bereitstellen &rarr; Neue Bereitstellung (Web-App)</strong> und kopiere die URL hier in die Einstellungen.</li>
-                        </ol>
-                    </div>
-                </div>
-
-                <div class="p-3.5 border-t border-slate-200 bg-slate-50">
-                    <button onclick="closeHelpModal()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl transition">
-                        Verstanden
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- MODAL 4: GOOGLE SHEET EINSTELLUNGEN -->
-        <div id="settings-modal" class="hidden absolute inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-            <div class="bg-white w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-                <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-                    <div class="flex items-center gap-2">
-                        <i data-lucide="settings" class="w-5 h-5 text-slate-700"></i>
-                        <h3 class="font-bold text-sm text-slate-900">Google Sheet Verbindung</h3>
-                    </div>
-                    <button onclick="closeSettingsModal()" class="p-1.5 rounded-xl hover:bg-slate-200 text-slate-600">
-                        <i data-lucide="x" class="w-5 h-5"></i>
-                    </button>
-                </div>
-
-                <form onsubmit="saveSettings(event)" class="p-4 space-y-3.5 text-xs">
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">Name der Zieltabelle (Anzeige)</label>
-                        <input type="text" id="setting-sheet-name" required value="Artikelliste_2026"
-                            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    </div>
-
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">Google Apps Script Webhook-URL</label>
-                        <input type="url" id="setting-webhook-url" required placeholder="https://script.google.com/macros/s/.../exec"
-                            value="https://script.google.com/macros/s/AKfycbzUiXv_QbJO9kmGF86KFL2OAm3CiDCLrIceuN3KgCYQseyypjjRYKMx3uUZ7LH67W7F/exec"
-                            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <p class="text-[11px] text-emerald-700 mt-1 font-medium">Live-Verbindung aktiv: Daten werden direkt an dein Google Sheet gesendet.</p>
-                    </div>
-
-                    <div class="pt-1 flex gap-2">
-                        <button type="submit" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl transition">
-                            Speichern
-                        </button>
-                        <button type="button" onclick="resetDemoData()" class="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition" title="Auf 3 Beispiel-Artikel zurücksetzen">
-                            Demo-Reset
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- TOAST BENACHRICHTIGUNG -->
-        <div id="toast" class="pointer-events-none opacity-0 transition-all duration-300 absolute bottom-20 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 z-50 whitespace-nowrap">
-            <i data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
-            <span id="toast-message">Gespeichert</span>
-        </div>
-
+<body>
+  <div class="app">
+    <div>
+      <h1 style="margin:0;font-size:20px;">QuickScan Preis-Erfassung</h1>
+      <div id="counter" style="font-size:14px;color:#475569;margin-top:4px;">0 / 100 Artikel</div>
     </div>
 
-    <script>
-        // =========================================================================
-        // KONFIGURATION & ZUSTAND (STATE)
-        // =========================================================================
-        const MAX_ITEMS = 100;
-        const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbzUiXv_QbJO9kmGF86KFL2OAm3CiDCLrIceuN3KgCYQseyypjjRYKMx3uUZ7LH67W7F/exec';
-        const STORAGE_KEY_ITEMS = 'quickscan_mockup_items_v1';
-        const STORAGE_KEY_CONFIG = 'quickscan_mockup_config_v2';
-        const STORAGE_KEY_SHEET_HISTORY = 'quickscan_mockup_sheet_rows_v1';
+    <div class="card">
+      <button id="scanBtn" class="btn-dark" type="button">Kamera-Scanner starten</button>
+      <video id="video" playsinline muted style="margin-top:8px;"></video>
+      <div id="scanInfo" class="status" style="margin-top:6px;"></div>
+    </div>
 
-        // Realistische EAN-13 Test-Barcodes
-        const SAMPLE_BARCODES = [
-            '4006381333931', '4014400900057', '4260107220015', '4008400402222',
-            '4000417025005', '4005500068365', '4001686301265', '4002359001116',
-            '4009900482912', '4011800563011', '4000539711404', '4008429086816'
-        ];
+    <form id="addForm" class="card" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="row">
+        <input id="barcode" type="text" inputmode="numeric" placeholder="Barcode (z. B. 4006381333931)" required />
+        <input id="price" type="text" inputmode="decimal" placeholder="Preis (z. B. 1,99)" required />
+      </div>
+      <button class="btn-blue" type="submit">Artikel hinzufügen</button>
+    </form>
 
-        // Standard-Beispieldaten beim ersten Start
-        const DEFAULT_INITIAL_ITEMS = [
-            { id: 'init-1', barcode: '4006381333931', price: 3.49, timestamp: '11:54' },
-            { id: 'init-2', barcode: '4014400900057', price: 12.99, timestamp: '11:56' },
-            { id: 'init-3', barcode: '4008400402222', price: 1.85, timestamp: '11:59' }
-        ];
+    <div class="row">
+      <button id="fillBtn" class="btn-muted" type="button" onclick="fillToHundred()">Mit Testdaten füllen (auf 100)</button>
+      <button id="clearBtn" class="btn-muted" type="button">Leeren</button>
+    </div>
 
-        // Simulierte bereits vorhandene Zeilen im Google Sheet (für die lokale Bestätigungsvorschau)
-        const DEFAULT_EXISTING_SHEET_ROWS = [
-            { rowNum: 141, barcode: '4000417025005', price: 4.50, timestamp: 'Gestern, 16:40' },
-            { rowNum: 142, barcode: '4005500068365', price: 19.95, timestamp: 'Gestern, 16:42' }
-        ];
+    <div id="list" class="list"></div>
+    <div id="status" class="status"></div>
+    <button id="sendBtn" class="btn-send" type="button" disabled>An Google Sheet senden (0 Artikel)</button>
+  </div>
 
-        let items = [];
-        let config = {
-            sheetName: 'Artikelliste_2026',
-            webhookUrl: DEFAULT_WEBHOOK_URL
-        };
-        let html5QrCode = null;
-        let isSending = false;
+  <script>
+    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzUiXv_QbJO9kmGF86KFL2OAm3CiDCLrIceuN3KgCYQseyypjjRYKMx3uUZ7LH67W7F/exec";
+    const STORAGE_KEY = "quickscan_items_v1";
+    const MAX_ITEMS = 100;
 
-        // =========================================================================
-        // INITIALISIERUNG
-        // =========================================================================
-        window.addEventListener('DOMContentLoaded', () => {
-            loadState();
-            renderAll();
-            lucide.createIcons();
+    let items = loadItems();
+    let stream = null;
+    let scanning = false;
+
+    const elCounter = document.getElementById("counter");
+    const elList = document.getElementById("list");
+    const elSend = document.getElementById("sendBtn");
+    const elStatus = document.getElementById("status");
+    const elBarcode = document.getElementById("barcode");
+    const elPrice = document.getElementById("price");
+    const elVideo = document.getElementById("video");
+    const elScanInfo = document.getElementById("scanInfo");
+
+    function loadItems() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = JSON.parse(raw || "[]");
+        return Array.isArray(parsed) ? parsed.slice(0, MAX_ITEMS) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveItems() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    }
+
+    function render() {
+      elCounter.textContent = `${items.length} / ${MAX_ITEMS} Artikel`;
+      elSend.textContent = `An Google Sheet senden (${items.length} Artikel)`;
+      elSend.disabled = items.length === 0;
+      elList.innerHTML = items.map((it, idx) =>
+        `<div class="item"><span>#${idx + 1} · ${escapeHtml(it.barcode)}</span><strong>${Number(it.price).toFixed(2)} €</strong></div>`
+      ).join("");
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function fillToHundred() {
+      while (items.length < MAX_ITEMS) {
+        const n = items.length + 1;
+        items.push({
+          barcode: String(4000000000000 + n),
+          price: Number((0.99 + (n % 15) * 0.5).toFixed(2))
         });
+      }
+      saveItems();
+      render();
+      elStatus.textContent = "Zwischenspeicher auf 100 Testartikel aufgefüllt.";
+    }
 
-        function loadState() {
+    document.getElementById("addForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (items.length >= MAX_ITEMS) {
+        elStatus.textContent = "Limit von 100 Artikeln erreicht. Bitte jetzt senden.";
+        return;
+      }
+      const barcode = elBarcode.value.trim();
+      const price = Number(elPrice.value.replace(",", ".").trim());
+      if (!barcode || Number.isNaN(price) || price < 0) {
+        elStatus.textContent = "Bitte gültigen Barcode und Preis eingeben.";
+        return;
+      }
+      items.push({ barcode, price });
+      saveItems();
+      render();
+      elBarcode.value = "";
+      elPrice.value = "";
+      elBarcode.focus();
+      elStatus.textContent = "Artikel zwischengespeichert.";
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      items = [];
+      saveItems();
+      render();
+      elStatus.textContent = "Zwischenspeicher geleert.";
+    });
+
+    document.getElementById("scanBtn").addEventListener("click", async () => {
+      if (scanning) {
+        stopScan();
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        elScanInfo.textContent = "Kamera-API hier nicht verfügbar. Bitte Barcode manuell eingeben.";
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        elVideo.srcObject = stream;
+        elVideo.style.display = "block";
+        await elVideo.play();
+        scanning = true;
+        document.getElementById("scanBtn").textContent = "Kamera stoppen";
+
+        if ("BarcodeDetector" in window) {
+          const detector = new BarcodeDetector();
+          elScanInfo.textContent = "Suche nach Barcode…";
+          const loop = async () => {
+            if (!scanning) return;
             try {
-                const savedItems = localStorage.getItem(STORAGE_KEY_ITEMS);
-                if (savedItems !== null) {
-                    items = JSON.parse(savedItems);
-                } else {
-                    items = [...DEFAULT_INITIAL_ITEMS];
-                    saveItems();
-                }
-
-                const savedConfig = localStorage.getItem(STORAGE_KEY_CONFIG);
-                if (savedConfig) {
-                    const parsed = JSON.parse(savedConfig);
-                    config = {
-                        ...config,
-                        ...parsed,
-                        webhookUrl: parsed.webhookUrl || DEFAULT_WEBHOOK_URL
-                    };
-                }
-            } catch (e) {
-                console.error('Fehler beim Laden aus LocalStorage:', e);
-                items = [...DEFAULT_INITIAL_ITEMS];
-            }
-        }
-// ... existing code ... -->
-        // =========================================================================
-        // ÜBERTRAGUNG AN GOOGLE SHEET (Live-Webhook + Bestätigungsvorschau)
-        // =========================================================================
-        async function sendToGoogleSheet() {
-            if (items.length === 0 || isSending) return;
-
-            const webhookUrl = (config.webhookUrl || DEFAULT_WEBHOOK_URL).trim();
-            if (!webhookUrl) {
-                showToast('Bitte zuerst eine gültige Web-App-URL hinterlegen.');
-                openSettingsModal();
+              const codes = await detector.detect(elVideo);
+              if (codes.length > 0) {
+                elBarcode.value = codes[0].rawValue;
+                elPrice.focus();
+                elScanInfo.textContent = `Erkannt: ${codes[0].rawValue}`;
+                stopScan();
                 return;
-            }
-
-            isSending = true;
-            const btnSend = document.getElementById('btn-send-sheet');
-            btnSend.disabled = true;
-
-            const modal = document.getElementById('sheet-preview-modal');
-            const loadingView = document.getElementById('sync-loading-view');
-            const successView = document.getElementById('sync-success-view');
-
-            document.getElementById('sync-sheet-label').textContent = config.sheetName;
-            loadingView.classList.remove('hidden');
-            successView.classList.add('hidden');
-            modal.classList.remove('hidden');
-
-            // Artikel in chronologischer Scan-Reihenfolge (älteste zuerst) aufbereiten
-            const itemsToAppend = [...items].reverse();
-            const payloadItems = itemsToAppend.map(item => ({
-                barcode: String(item.barcode),
-                price: Number(item.price)
-            }));
-
-            try {
-                await fetch(webhookUrl, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: {
-                        'Content-Type': 'text/plain;charset=utf-8'
-                    },
-                    body: JSON.stringify({ items: payloadItems })
-                });
-
-                const sentCount = itemsToAppend.length;
-
-                // Vorherige lokale Vorschau-Historie laden
-                let existingRows = [...DEFAULT_EXISTING_SHEET_ROWS];
-                try {
-                    const savedHistory = localStorage.getItem(STORAGE_KEY_SHEET_HISTORY);
-                    if (savedHistory) {
-                        existingRows = JSON.parse(savedHistory);
-                    }
-                } catch (e) {}
-
-                let lastRowNum = existingRows.length > 0 ? existingRows[existingRows.length - 1].rowNum : 140;
-                const todayStr = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-
-                const newlyAppendedRows = itemsToAppend.map(item => {
-                    lastRowNum++;
-                    return {
-                        rowNum: lastRowNum,
-                        barcode: item.barcode,
-                        price: item.price,
-                        timestamp: `${todayStr}, ${item.timestamp}`,
-                        isNew: true
-                    };
-                });
-
-                // Zeige die letzten 2 bisherigen Zeilen + die neu gesendeten Zeilen in der Zusammenfassung
-                const previewRows = [
-                    ...existingRows.slice(-2).map(r => ({ ...r, isNew: false })),
-                    ...newlyAppendedRows
-                ];
-
-                // Aktualisierte Vorschau-Historie speichern
-                const updatedHistory = [
-                    ...existingRows.slice(-2),
-                    ...newlyAppendedRows.map(({ isNew, ...rest }) => rest)
-                ];
-                try {
-                    localStorage.setItem(STORAGE_KEY_SHEET_HISTORY, JSON.stringify(updatedHistory));
-                } catch (e) {}
-
-                // Tabelle in der Bestätigungsansicht befüllen
-                document.getElementById('sync-summary-text').textContent = `${sentCount} Artikel erfolgreich an Google Sheet gesendet.`;
-                document.getElementById('preview-sheet-title').textContent = config.sheetName;
-
-                const tbody = document.getElementById('sheet-table-body');
-                tbody.innerHTML = previewRows.map(row => `
-                    <tr class="${row.isNew ? 'bg-emerald-50/90 text-emerald-950 font-semibold' : 'bg-white text-slate-400'}">
-                        <td class="py-1.5 px-2 border-r border-slate-200 text-center bg-slate-50 text-slate-500">${row.rowNum}</td>
-                        <td class="py-1.5 px-2.5 border-r border-slate-200">${escapeHtml(row.barcode)}</td>
-                        <td class="py-1.5 px-2.5 border-r border-slate-200">${formatEuro(row.price)}</td>
-                        <td class="py-1.5 px-2 text-[10px]">
-                            ${row.timestamp}
-                            ${row.isNew ? '<span class="ml-1 inline-block px-1.5 py-0.2 bg-emerald-600 text-white rounded text-[9px]">GESENDET</span>' : ''}
-                        </td>
-                    </tr>
-                `).join('');
-
-                // Lokalen Zwischenspeicher leeren für den nächsten Durchgang
-                items = [];
-                saveItems();
-                renderAll();
-
-                // Ansicht auf Erfolgsbestätigung umschalten
-                loadingView.classList.add('hidden');
-                successView.classList.remove('hidden');
-                lucide.createIcons();
-            } catch (error) {
-                console.error('Fehler beim Senden an Google Sheet:', error);
-                modal.classList.add('hidden');
-                showToast('Netzwerkfehler beim Senden. Artikel bleiben gespeichert.');
-                renderAll();
-            } finally {
-                isSending = false;
-            }
+              }
+            } catch {}
+            requestAnimationFrame(loop);
+          };
+          requestAnimationFrame(loop);
+        } else {
+          elScanInfo.textContent = "Kamera aktiv. BarcodeDetector wird in diesem Browser nicht unterstützt – bitte manuell abtippen.";
         }
+      } catch (err) {
+        elScanInfo.textContent = `Kamera nicht startbar: ${err.message}`;
+      }
+    });
 
-        function closeSheetPreviewModal() {
-            document.getElementById('sheet-preview-modal').classList.add('hidden');
-        }
-// ... existing code ... -->
-        function saveSettings(event) {
-            event.preventDefault();
-            config.sheetName = document.getElementById('setting-sheet-name').value.trim() || 'Artikelliste_2026';
-            config.webhookUrl = document.getElementById('setting-webhook-url').value.trim() || DEFAULT_WEBHOOK_URL;
+    function stopScan() {
+      scanning = false;
+      document.getElementById("scanBtn").textContent = "Kamera-Scanner starten";
+      elVideo.style.display = "none";
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+    }
 
-            try {
-                localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config));
-            } catch (e) {}
+    elSend.addEventListener("click", async () => {
+      if (items.length === 0) return;
+      elSend.disabled = true;
+      elStatus.textContent = "Sende Artikel an Google Sheet…";
+      try {
+        await fetch(WEBHOOK_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ items })
+        });
+        const count = items.length;
+        items = [];
+        saveItems();
+        render();
+        elStatus.textContent = `${count} Artikel gesendet. Bitte kurz im Google Sheet prüfen.`;
+      } catch (err) {
+        elStatus.textContent = `Fehler beim Senden: ${err.message}`;
+        elSend.disabled = false;
+      }
+    });
 
-            closeSettingsModal();
-            renderAll();
-            showToast('Verbindungseinstellungen gespeichert');
-        }
-// ... existing code ... -->
+    render();
+  </script>
+</body>
+</html>
